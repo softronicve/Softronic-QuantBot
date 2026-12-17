@@ -47,6 +47,9 @@ if __name__ == "__main__":
     fill_gaps()
     months = pd.period_range("2022-08", "2026-11", freq="M")
     with ThreadPoolExecutor(12) as pool:
+        first = pd.period_range("2021-01", "2021-07", freq="M")
+        list(pool.map(lambda item: fetch(item, ROOT / "early"),
+                      ((s, m, k) for m in first for s in SYMBOLS for k in ("klines", "fundingRate"))))
         list(pool.map(fetch, ((s, m, k) for m in months for s in SYMBOLS
                               for k in ("klines", "fundingRate"))))
         earlier = pd.period_range("2021-08", "2022-07", freq="M")

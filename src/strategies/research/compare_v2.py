@@ -13,7 +13,7 @@ from src.strategies.research.basket_backtest import read_daily, summary
 from src.strategies.research.v2_data import ROOT, SYMBOLS
 
 
-def dataset(panel=False, *, holdout=False):
+def dataset(panel=False, *, holdout=False, early=False):
     snapshot = None
     if panel:
         with urlopen("http://127.0.0.1:8770/api/snapshot", timeout=20) as response:
@@ -25,8 +25,10 @@ def dataset(panel=False, *, holdout=False):
     for symbol in SYMBOLS:
         folder = ROOT / symbol
         folders = [folder]
-        if holdout:
+        if holdout or early:
             folders.append(ROOT / "holdout" / symbol)
+        if early:
+            folders.append(ROOT / "early" / symbol)
         bars = read_daily(p for f in folders for p in (f / "klines").glob("*.zip"))
         bars.index = pd.to_datetime(bars.day, unit="D")
         rates = pd.concat([pd.read_csv(p) for f in folders for p in sorted((f / "fundingRate").glob("*.zip"))])
@@ -62,8 +64,8 @@ def compare(panel=False, cost=.003):
     output = ROOT / ("paper" if panel else "comparison")
     output.mkdir(exist_ok=True)
     comparisons = []
-    for label, adaptive, filtered in VERSIONS:
-        curve, trades, audit, book = simulate(frames, "2024-01-01", end, adaptive, cost, filtered=filtered)
+    for label, options in VERSIONS.items():
+        curve, trades, audit, book = simulate(frames, "2024-01-01", end, cost=cost, **options)
         curve.to_csv(output / f"{label}-equity.csv", header=["equity"])
         trades.to_csv(output / f"{label}-trades.csv", index=False)
         audit.to_csv(output / f"{label}-audit.csv", index=False)
@@ -74,7 +76,7 @@ def compare(panel=False, cost=.003):
             fold = curve.loc[f"{year-1}-12-31":f"{year}-12-31"]
             print(year, summary(fold)["max_drawdown"])
             independent, closed, _, active = simulate(
-                frames, f"{year}-01-01", fold.index[-1], adaptive, cost, filtered=filtered)
+                frames, f"{year}-01-01", fold.index[-1], cost=cost, **options)
             stats = summary(independent)
             comparisons.append(dict(strategy=label, year=year, closed=len(closed), open=len(active),
                                     final=stats["final"], drawdown=stats["max_drawdown"],
@@ -88,22 +90,30 @@ def compare(panel=False, cost=.003):
         evaluate(historical, "2022-01-01", "2023-12-31", "holdout-results", cost)
         evaluate(historical, "2022-01-01", "2023-12-31", "stress-results", cost * 2)
         evaluate(frames, "2024-01-01", end, "reference-results", cost)
+        early = dataset(early=True)
+        evaluate(early, "2021-05-01", "2021-12-31", "v22-holdout", cost)
+        evaluate(early, "2021-05-01", "2021-12-31", "v22-stress", cost * 2)
     print("DRY_RUN", output)
     return end
 
 
-VERSIONS = (("v1", False, False), ("v2", True, False), ("v2.1", True, True))
+VERSIONS = {
+    "v1": dict(adaptive=False),
+    "v2": dict(adaptive=True),
+    "v2.1": dict(adaptive=True, filtered=True),
+    "v2.2": dict(adaptive=True, filtered=True, preserve=True),
+}
 
 
 def evaluate(frames, start, end, name, cost):
     destination = ROOT / name
     destination.mkdir(exist_ok=True)
     results = []
-    for label, adaptive, filtered in VERSIONS:
+    for label, options in VERSIONS.items():
         if pd.Timestamp(end) < pd.Timestamp(start):
             results.append(dict(version=label, start=start, equity=10000, status="waiting", mode="DRY_RUN"))
             continue
-        curve, trades, audit, book = simulate(frames, start, end, adaptive, cost, filtered=filtered)
+        curve, trades, audit, book = simulate(frames, start, end, cost=cost, **options)
         stats = summary(curve)
         shorts = trades[(trades.side == -1) & (trades["style"] == "trend")]
         reversions = trades[trades["style"] == "reversion"]

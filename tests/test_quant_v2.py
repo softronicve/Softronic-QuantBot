@@ -2,8 +2,35 @@ import pandas as pd
 from src.strategies.quant_v2 import signal, stop_fill, capacity
 from src.strategies.quant_v2 import features, simulate
 from src.strategies.quant_v2 import filtered_signal
+from src.strategies.quant_v2 import capital_scale
 from types import SimpleNamespace
 import pytest
+
+
+def test_capital_scale():
+    btc = SimpleNamespace(slope=1, volatility=1)
+    assert capital_scale(btc, "bull", 0) == .5
+    assert capital_scale(btc, "bull", .03) == .25
+    assert capital_scale(btc, "bull", .06) == 0
+    assert capital_scale(btc, "range", 0) == 0
+    btc.volatility = 1.6
+    assert capital_scale(btc, "bull", 0) == 0
+
+
+def test_defensive_lock_exits_at_next_open_and_stays_flat():
+    dates = pd.date_range("2026-01-01", periods=4)
+    bars = pd.DataFrame(dict(open=100., high=102., low=99., close=101., atr=1.,
+                             funding=0., upper=100., slow=90., momentum=.1, slope=1.,
+                             volatility=1., exit_low=80.), index=dates)
+    # A gap through stops on three 5% holdings exceeds the threshold.
+    bars.loc[dates[2], ["open", "low"]] = 50.
+    frames = {s: bars.copy() for s in ["BTCUSDT", "ETHUSDT", "SOLUSDT", "ADAUSDT"]}
+    frames["ADAUSDT"].loc[dates[2], ["open", "low"]] = [100., 99.]
+    curve, trades, audit, book = simulate(frames, dates[1], dates[-1], True, filtered=True, preserve=True)
+    assert curve.iloc[2] < 9400
+    assert not book and len(trades) == 4
+    assert trades.iloc[-1].reason == "drawdown lock"
+    assert audit.iloc[-1].capital_scale == 0
 
 
 def test_short_requires_falling_trend_and_calm_volatility():

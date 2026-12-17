@@ -1,5 +1,29 @@
 # QuantBot 2.0 paper comparison
 
+## 2.2 capital preservation experiment
+
+The comparison now runs four DRY_RUN accounts. Version 2.2 allows only
+long breakouts in a BTC bull regime with rising 100-day averages and
+ATR(14)/ATR(100) at most 1.3 on BTC and the candidate. Losing the BTC
+filter flattens the book at the next open. New position and portfolio
+limits start at half the original size and fall to a quarter at 3%
+drawdown. A 6% close-to-peak loss locks that simulation until its end
+and exits at the next open. Gaps and costs can exceed the trigger.
+
+Run the downloader again to include January–July 2021. The new retrospective
+test in v22-holdout covers May through December 2021. v22-stress doubles
+the costs. Each evaluation starts flat and resets its peak. Versions 1–2.1
+use the previous rules. Prior project research and fixed-basket selection
+limit independence. The prospective comparison starts December 18, 2026.
+
+Run python -m src.strategies.research.macro_context after downloading.
+It caches four FRED series under data/v2 and writes macro.csv. Friday
+weeks use percentage returns for Nasdaq and the broad dollar, differences
+for the two-year yield and VIX, and close-to-close futures returns.
+Following pairs the indicator change with next week's crypto return.
+Close times differ across markets. These revised historical series are
+descriptive only and never drive trades.
+
 ## 2.1 experiment, 17 December 2026
 
 The same commands now compare three independent paper accounts. Version 2.1

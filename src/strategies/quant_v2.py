@@ -71,12 +71,21 @@ def capacity(balance, price, distance, heat, gross):
     return units
 
 
-def simulate(frames, start, end, adaptive, cost=.003, *, filtered=False):
+def capital_scale(btc, regime, drawdown):
+    """Scale both exposure and stop risk. A 6% closing drawdown locks the paper book."""
+    if drawdown >= .06 or regime != "bull" or not (btc.slope > 0 and 0 < btc.volatility <= 1.3):
+        return 0.
+    return .25 if drawdown >= .03 else .5
+
+
+def simulate(frames, start, end, adaptive, cost=.003, *, filtered=False, preserve=False):
     if filtered and not adaptive:
         raise ValueError("V2.1 requires adaptive mode")
     dates = pd.date_range(start, end)
     rows = {key: dict(zip(frame.index, frame.itertuples())) for key, frame in frames.items()}
     wallet = 10000.
+    peak = wallet
+    locked = False
     book = {}
     curve = {dates[0] - pd.Timedelta(days=1): wallet}
     audit = []
@@ -104,7 +113,20 @@ def simulate(frames, start, end, adaptive, cost=.003, *, filtered=False):
             regime = "bear"
         decisions = {}
         candidates = []
+        peak = max(peak, curve[yesterday])
+        drawdown = (peak - curve[yesterday]) / peak
+        locked = locked or (preserve and drawdown >= .06)
+        scale = capital_scale(btc, regime, drawdown) if preserve else 1.
+        if locked:
+            scale = 0.
         for s, row in prev.items():
+            if not scale:
+                reason = "drawdown lock" if locked else "defensive cash"
+                if s in book:
+                    close_position(s, today[s].open, reason)
+                    reason = "exit / " + reason
+                decisions[s] = reason
+                continue
             if s in book:
                 side, qty, entry, stop, style, opened, carried = book[s]
                 channel = row.exit_low if side == 1 else row.exit_high
@@ -114,6 +136,9 @@ def simulate(frames, start, end, adaptive, cost=.003, *, filtered=False):
                 if exit_now:
                     close_position(s, today[s].open, style)
                 decisions[s] = "exit" if exit_now else "hold"
+                continue
+            if preserve and not (row.slope > 0 and 0 < row.volatility <= 1.3):
+                decisions[s] = "asset trend or volatility"
                 continue
             if filtered:
                 side, reason = filtered_signal(row, regime, btc)
@@ -125,7 +150,7 @@ def simulate(frames, start, end, adaptive, cost=.003, *, filtered=False):
                 if reason == "reversion":
                     score = abs(row.close - row.midline) / row.atr
                 candidates.append((score, s, side, reason))
-        balance = wallet
+        balance = wallet * scale
         for score, s, side, style in sorted(candidates, reverse=True):
             price = today[s].open
             distance = 2 * prev[s].atr
@@ -152,6 +177,7 @@ def simulate(frames, start, end, adaptive, cost=.003, *, filtered=False):
         curve[date] = wallet + sum(p[0] * p[1] * (today[k].close - p[2]) for k, p in book.items())
         for s, decision in decisions.items():
             audit.append(dict(date=date, symbol=s, regime=regime, decision=decision,
+                              capital_scale=scale, prior_drawdown=drawdown,
                               momentum=prev[s].momentum, close=prev[s].close, atr=prev[s].atr))
     columns = ["symbol", "side", "opened", "closed", "style", "entry", "exit", "reason", "pnl"]
     return pd.Series(curve), pd.DataFrame(trades, columns=columns), pd.DataFrame(audit), book
