@@ -13,7 +13,7 @@ from src.strategies.research.basket_backtest import read_daily, summary
 from src.strategies.research.v2_data import ROOT, SYMBOLS
 
 
-def dataset(panel=False):
+def dataset(panel=False, *, holdout=False):
     snapshot = None
     if panel:
         with urlopen("http://127.0.0.1:8770/api/snapshot", timeout=20) as response:
@@ -24,9 +24,12 @@ def dataset(panel=False):
     frames = {}
     for symbol in SYMBOLS:
         folder = ROOT / symbol
-        bars = read_daily((folder / "klines").glob("*.zip"))
+        folders = [folder]
+        if holdout:
+            folders.append(ROOT / "holdout" / symbol)
+        bars = read_daily(p for f in folders for p in (f / "klines").glob("*.zip"))
         bars.index = pd.to_datetime(bars.day, unit="D")
-        rates = pd.concat([pd.read_csv(p) for p in sorted((folder / "fundingRate").glob("*.zip"))])
+        rates = pd.concat([pd.read_csv(p) for f in folders for p in sorted((f / "fundingRate").glob("*.zip"))])
         days = pd.to_datetime(rates.calc_time, unit="ms").dt.normalize()
         if rates.calc_time.duplicated().any() or rates.last_funding_rate.isna().any():
             raise ValueError(f"Invalid funding data for {symbol}")
@@ -59,9 +62,8 @@ def compare(panel=False, cost=.003):
     output = ROOT / ("paper" if panel else "comparison")
     output.mkdir(exist_ok=True)
     comparisons = []
-    for adaptive in (False, True):
-        label = "v2" if adaptive else "v1"
-        curve, trades, audit, book = simulate(frames, "2024-01-01", end, adaptive, cost)
+    for label, adaptive, filtered in VERSIONS:
+        curve, trades, audit, book = simulate(frames, "2024-01-01", end, adaptive, cost, filtered=filtered)
         curve.to_csv(output / f"{label}-equity.csv", header=["equity"])
         trades.to_csv(output / f"{label}-trades.csv", index=False)
         audit.to_csv(output / f"{label}-audit.csv", index=False)
@@ -72,15 +74,49 @@ def compare(panel=False, cost=.003):
             fold = curve.loc[f"{year-1}-12-31":f"{year}-12-31"]
             print(year, summary(fold)["max_drawdown"])
             independent, closed, _, active = simulate(
-                frames, f"{year}-01-01", fold.index[-1], adaptive, cost)
+                frames, f"{year}-01-01", fold.index[-1], adaptive, cost, filtered=filtered)
             stats = summary(independent)
             comparisons.append(dict(strategy=label, year=year, closed=len(closed), open=len(active),
                                     final=stats["final"], drawdown=stats["max_drawdown"],
                                     sharpe=stats["sharpe"]))
         print("Since Oct 26", curve.iloc[-1] / curve.loc["2026-10-25"] - 1)
     write_atomically(output / "walk-forward.csv", pd.DataFrame(comparisons).to_csv(index=False, lineterminator="\n"))
+    if panel:
+        evaluate(frames, "2026-12-18", end, "forward", cost)
+    else:
+        historical = dataset(holdout=True)
+        evaluate(historical, "2022-01-01", "2023-12-31", "holdout-results", cost)
+        evaluate(historical, "2022-01-01", "2023-12-31", "stress-results", cost * 2)
+        evaluate(frames, "2024-01-01", end, "reference-results", cost)
     print("DRY_RUN", output)
     return end
+
+
+VERSIONS = (("v1", False, False), ("v2", True, False), ("v2.1", True, True))
+
+
+def evaluate(frames, start, end, name, cost):
+    destination = ROOT / name
+    destination.mkdir(exist_ok=True)
+    results = []
+    for label, adaptive, filtered in VERSIONS:
+        if pd.Timestamp(end) < pd.Timestamp(start):
+            results.append(dict(version=label, start=start, equity=10000, status="waiting", mode="DRY_RUN"))
+            continue
+        curve, trades, audit, book = simulate(frames, start, end, adaptive, cost, filtered=filtered)
+        stats = summary(curve)
+        shorts = trades[(trades.side == -1) & (trades["style"] == "trend")]
+        reversions = trades[trades["style"] == "reversion"]
+        results.append(dict(version=label, mode="DRY_RUN", start=start, end=str(end)[:10], equity=stats["final"],
+                            cost_per_side=cost, funding="zero estimate" if name == "forward" else "archive",
+                            drawdown=stats["max_drawdown"], sharpe=stats["sharpe"],
+                            closed=len(trades), active=len(book), shorts=len(shorts),
+                            losing_shorts=int((shorts.pnl < 0).sum()), short_pnl=shorts.pnl.sum(),
+                            reversions=len(reversions), reversion_pnl=reversions.pnl.sum()))
+        for suffix, table in (("trades", trades), ("audit", audit), ("equity", curve.to_frame("equity").reset_index())):
+            write_atomically(destination / f"{label}-{suffix}.csv", table.to_csv(index=False, lineterminator="\n"))
+        write_atomically(destination / f"{label}-positions.json", json.dumps(book, default=str))
+    write_atomically(destination / "results.csv", pd.DataFrame(results).to_csv(index=False, lineterminator="\n"))
 
 
 def watch():

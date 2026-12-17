@@ -1,7 +1,29 @@
 import pandas as pd
 from src.strategies.quant_v2 import signal, stop_fill, capacity
 from src.strategies.quant_v2 import features, simulate
+from src.strategies.quant_v2 import filtered_signal
+from types import SimpleNamespace
 import pytest
+
+
+def test_short_requires_falling_trend_and_calm_volatility():
+    row = SimpleNamespace(close=85, lower=90, momentum=-.1, midline=95, slow=100,
+                          slope=-1, atr=3, volatility=1, previous=89)
+    assert filtered_signal(row, "bear", row) == (-1, "trend")
+    row.slope = 1
+    assert filtered_signal(row, "bear", row)[0] == 0
+    row.slope, row.volatility = -1, 1.5
+    assert filtered_signal(row, "bear", row)[0] == 0
+
+
+def test_reversion_requires_turn_and_flat_trend():
+    row = SimpleNamespace(close=93, midline=100, slow=100, slope=0, atr=3,
+                          volatility=1, previous=95)
+    assert filtered_signal(row, "range", row)[0] == 0
+    row.previous = 92
+    assert filtered_signal(row, "range", row) == (1, "reversion")
+    row.slope = 4
+    assert filtered_signal(row, "range", row)[0] == 0
 
 
 def test_breakout_and_regime():

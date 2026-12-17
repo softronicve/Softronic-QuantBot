@@ -18,6 +18,9 @@ def features(frame):
     bars["midline"] = bars.close.rolling(20).mean()
     bars["slow"] = bars.close.rolling(100).mean()
     bars["momentum"] = bars.close.pct_change(20)
+    bars["previous"] = bars.close.shift()
+    bars["slope"] = bars.slow.diff(10)
+    bars["volatility"] = wilder_atr(bars.high, bars.low, bars.close, 14) / bars.atr
     return bars
 
 
@@ -31,6 +34,24 @@ def signal(row, regime, adaptive):
     if regime == "range" and abs(row.close - row.midline) > 2 * row.atr:
         return (1 if row.close < row.midline else -1), "reversion"
     return 0, "outside regime entry rules"
+
+
+def filtered_signal(row, regime, btc):
+    """V2.1 gates only new trades, using the completed signal day."""
+    side, style = signal(row, regime, True)
+    if not side or (side == 1 and style == "trend"):
+        return side, style
+    if not (0 < row.volatility <= 1.3 and 0 < btc.volatility <= 1.3):
+        return 0, "volatility filter"
+    if style == "trend":
+        if not (btc.slope < 0 and row.slope < 0 and row.close < row.midline < row.slow):
+            return 0, "unconfirmed downtrend"
+    else:
+        if not (abs(row.slope) <= row.atr and abs(row.midline - row.slow) <= 2 * row.atr):
+            return 0, "directional market"
+        if side * (row.close - row.previous) <= 0:
+            return 0, "waiting for reversal"
+    return side, style
 
 
 def stop_fill(side, stop, opening, high, low):
@@ -50,7 +71,9 @@ def capacity(balance, price, distance, heat, gross):
     return units
 
 
-def simulate(frames, start, end, adaptive, cost=.003):
+def simulate(frames, start, end, adaptive, cost=.003, *, filtered=False):
+    if filtered and not adaptive:
+        raise ValueError("V2.1 requires adaptive mode")
     dates = pd.date_range(start, end)
     rows = {key: dict(zip(frame.index, frame.itertuples())) for key, frame in frames.items()}
     wallet = 10000.
@@ -92,7 +115,10 @@ def simulate(frames, start, end, adaptive, cost=.003):
                     close_position(s, today[s].open, style)
                 decisions[s] = "exit" if exit_now else "hold"
                 continue
-            side, reason = signal(row, regime, adaptive)
+            if filtered:
+                side, reason = filtered_signal(row, regime, btc)
+            else:
+                side, reason = signal(row, regime, adaptive)
             decisions[s] = reason
             if side:
                 score = side * row.momentum if adaptive else (row.close - row.upper) / row.atr
@@ -127,4 +153,5 @@ def simulate(frames, start, end, adaptive, cost=.003):
         for s, decision in decisions.items():
             audit.append(dict(date=date, symbol=s, regime=regime, decision=decision,
                               momentum=prev[s].momentum, close=prev[s].close, atr=prev[s].atr))
-    return pd.Series(curve), pd.DataFrame(trades), pd.DataFrame(audit), book
+    columns = ["symbol", "side", "opened", "closed", "style", "entry", "exit", "reason", "pnl"]
+    return pd.Series(curve), pd.DataFrame(trades, columns=columns), pd.DataFrame(audit), book

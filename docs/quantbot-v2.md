@@ -1,5 +1,29 @@
 # QuantBot 2.0 paper comparison
 
+## 2.1 experiment, 17 December 2026
+
+The same commands now compare three independent paper accounts. Version 2.1
+retains trend longs. For trend shorts require falling 100-day averages over
+10 days on both BTC and the asset, with asset close below its 20-day average
+below its 100-day average. For reversions require a daily turn toward the
+mean, a 10-day change in the slow average within one ATR and average
+separation within two ATR. Both filters reject ATR(14)/ATR(100) above 1.3
+on either BTC or the instrument. Exits are unchanged.
+
+Under data/v2, holdout-results covers 2022–2023 using earlier bars for
+warm-up. This retrospective sample was excluded from 2.0 comparisons but
+may overlap older project research. The fixed basket introduces selection
+bias. stress-results doubles per-side costs. reference-results covers the
+previously examined 2024 through November 2026 period. Each results.csv
+marks open positions at closing prices. Short statistics count closed trend
+shorts only. The reversal group includes both sides.
+
+The watcher also writes forward/results.csv using separate flat accounts
+starting 18 December UTC. It needs the completed December 18 candle from
+the next day's report for the first valuation. Forward funding is estimated
+at zero. The watcher runs in the local session and must be restarted after
+a reboot. There is no automatic switch to live trading.
+
 Run from the repository root with the project requirements installed.
 
     python -m src.strategies.research.v2_data
