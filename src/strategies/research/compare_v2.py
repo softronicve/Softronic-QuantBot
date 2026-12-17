@@ -111,12 +111,23 @@ def evaluate(frames, start, end, name, cost):
     destination = ROOT / name
     destination.mkdir(exist_ok=True)
     results = []
+    details = {}
     for label, options in VERSIONS.items():
         if pd.Timestamp(end) < pd.Timestamp(start):
             results.append(dict(version=label, start=start, equity=10000, status="waiting", mode="DRY_RUN"))
             continue
         curve, trades, audit, book = simulate(frames, start, end, cost=cost, **options)
         stats = summary(curve)
+        if name == "forward":
+            positions = []
+            for symbol, (side, qty, entry, stop, style, opened, carried) in book.items():
+                mark = float(frames[symbol].loc[curve.index[-1], "close"])
+                positions.append(dict(symbol=symbol, side=side, quantity=qty, entry=entry,
+                                      stop=stop, opened=str(opened.date()), mark=mark,
+                                      pnl=side * qty * (mark - entry) + carried))
+            details[label] = dict(positions=positions,
+                                  trades=json.loads(trades.to_json(orient="records", date_format="iso")),
+                                  current_dd=float(curve.iloc[-1] / curve.max() - 1))
         shorts = trades[(trades.side == -1) & (trades["style"] == "trend")]
         reversions = trades[trades["style"] == "reversion"]
         results.append(dict(version=label, mode="DRY_RUN", start=start, end=str(end)[:10], equity=stats["final"],
@@ -129,6 +140,10 @@ def evaluate(frames, start, end, name, cost):
             write_atomically(destination / f"{label}-{suffix}.csv", table.to_csv(index=False, lineterminator="\n"))
         write_atomically(destination / f"{label}-positions.json", json.dumps(book, default=str))
     write_atomically(destination / "results.csv", pd.DataFrame(results).to_csv(index=False, lineterminator="\n"))
+    if name == "forward":
+        accounts = [dict(row, **details.get(row["version"], {})) for row in results]
+        payload = dict(mode="DRY_RUN", initial=10000, through=str(end)[:10], accounts=accounts)
+        write_atomically(destination / "dashboard.json", json.dumps(payload, allow_nan=False))
 
 
 def watch(bootstrap=False):

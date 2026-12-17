@@ -2,15 +2,17 @@
 
 ## Six-account DRY_RUN deployment
 
-From the existing Compose project directory, with the original quantbot
-container running and healthy on the same Docker engine, run
+From the existing Compose project directory, rebuild both services to
+install the dashboard and the read-only comparison volume mount.
 
-    docker compose --profile comparison up -d --build --no-deps comparison
+    docker compose --profile comparison up -d --build quantbot comparison
     docker compose logs --tail 30 comparison
     docker compose exec -T comparison cat /app/data/v2/forward/results.csv
 
-For a fresh installation start both services with
-`docker compose --profile comparison up -d --build`. Keep the same project
+Open `http://127.0.0.1:8770/?panel=comparison` or enter CMP in the dashboard.
+Select a version to inspect open positions and closed trades. Drawdowns
+use daily closing equity relative to its running peak. The worker publishes
+one atomic dashboard.json after all six accounts finish. Keep the same project
 name and volumes. Recreate comparison after replacing the quantbot container
 because they share a network namespace. Stop it with
 `docker compose --profile comparison stop comparison`.

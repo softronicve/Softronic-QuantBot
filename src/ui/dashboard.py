@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import signal
 import sys
@@ -608,7 +609,20 @@ class _Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         path = url.path
         query = parse_qs(url.query)
-        if path in ("/api/snapshot", "/api/live", "/api/floor"):
+        if path == "/api/comparison":
+            directory = Path(os.environ.get("QUANTBOT_COMPARISON_DIR", "data/v2/forward"))
+            try:
+                payload = json.loads((directory / "dashboard.json").read_bytes())
+                if payload["mode"] != "DRY_RUN" or len(payload["accounts"]) != 6 or any(
+                    account["mode"] != "DRY_RUN" for account in payload["accounts"]
+                ):
+                    raise ValueError("Expected six paper accounts")
+                body = json.dumps(payload, allow_nan=False).encode()
+            except (OSError, ValueError, KeyError, TypeError):
+                self._send(HTTPStatus.SERVICE_UNAVAILABLE, b'{"error":"comparison unavailable"}', JSON)
+            else:
+                self._send(HTTPStatus.OK, body, JSON)
+        elif path in ("/api/snapshot", "/api/live", "/api/floor"):
             try:
                 body = self.server.floor() if path == "/api/floor" else self.server.snapshot(live_only=path == "/api/live")
             except Exception:

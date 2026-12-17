@@ -16,8 +16,8 @@ RUN pip install -r requirements.txt
 
 # Unprivileged user; /app/data is the only place it can write to.
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin bot \
-    && mkdir /app/data \
-    && chown bot:bot /app/data
+    && mkdir /app/data /app/comparison \
+    && chown bot:bot /app/data /app/comparison
 
 COPY config/ config/
 COPY src/ src/
