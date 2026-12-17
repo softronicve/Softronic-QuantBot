@@ -10,7 +10,7 @@ from src.atomic_file import write_atomically
 
 from src.strategies.quant_v2 import features, simulate
 from src.strategies.research.basket_backtest import read_daily, summary
-from src.strategies.research.v2_data import ROOT, SYMBOLS
+from src.strategies.research.v2_data import ROOT, SYMBOLS, download_baseline
 
 
 def dataset(panel=False, *, holdout=False, early=False):
@@ -102,6 +102,8 @@ VERSIONS = {
     "v2": dict(adaptive=True),
     "v2.1": dict(adaptive=True, filtered=True),
     "v2.2": dict(adaptive=True, filtered=True, preserve=True),
+    "long025": dict(adaptive=True, long_budget=.25),
+    "long050": dict(adaptive=True, long_budget=.5),
 }
 
 
@@ -129,14 +131,18 @@ def evaluate(frames, start, end, name, cost):
     write_atomically(destination / "results.csv", pd.DataFrame(results).to_csv(index=False, lineterminator="\n"))
 
 
-def watch():
+def watch(bootstrap=False):
     """Refresh the independent paper ledger once each completed UTC day."""
     last = None
     while True:
         expected = datetime.now(timezone.utc).date() - pd.Timedelta(days=1)
         if last != expected:
             try:
+                if bootstrap:
+                    download_baseline()
                 last = compare(panel=True).date()
+                bootstrap = False
+                print("DRY_RUN forward through", last, flush=True)
             except (OSError, ValueError, KeyError) as error:
                 print("Panel unavailable or incomplete, retrying in 15 minutes", error, flush=True)
         time.sleep(900)
@@ -146,8 +152,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--panel", action="store_true", help="Append closed panel bars with zero estimated funding")
     parser.add_argument("--watch", action="store_true", help="Refresh from local DRY_RUN panel daily")
+    parser.add_argument("--bootstrap", action="store_true", help="Cache missing baseline archives for the watcher")
     args = parser.parse_args()
     if args.watch:
-        watch()
+        watch(args.bootstrap)
     else:
         compare(args.panel)

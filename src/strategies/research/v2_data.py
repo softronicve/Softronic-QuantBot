@@ -32,7 +32,7 @@ def fetch(item, root=ROOT):
                 return
         except requests.RequestException:
             continue
-    print("Missing", filename, flush=True)
+    raise OSError(f"Missing or invalid archive: {filename}")
 
 
 def fill_gaps():
@@ -43,15 +43,20 @@ def fill_gaps():
                        for day in missing)))
 
 
-if __name__ == "__main__":
-    fill_gaps()
+def download_baseline():
     months = pd.period_range("2022-08", "2026-11", freq="M")
+    with ThreadPoolExecutor(12) as pool:
+        list(pool.map(fetch, ((s, m, k) for m in months for s in SYMBOLS
+                              for k in ("klines", "fundingRate"))))
+
+
+if __name__ == "__main__":
+    download_baseline()
+    fill_gaps()
     with ThreadPoolExecutor(12) as pool:
         first = pd.period_range("2021-01", "2021-07", freq="M")
         list(pool.map(lambda item: fetch(item, ROOT / "early"),
                       ((s, m, k) for m in first for s in SYMBOLS for k in ("klines", "fundingRate"))))
-        list(pool.map(fetch, ((s, m, k) for m in months for s in SYMBOLS
-                              for k in ("klines", "fundingRate"))))
         earlier = pd.period_range("2021-08", "2022-07", freq="M")
         list(pool.map(lambda item: fetch(item, ROOT / "holdout"),
                       ((s, m, k) for m in earlier for s in SYMBOLS for k in ("klines", "fundingRate"))))

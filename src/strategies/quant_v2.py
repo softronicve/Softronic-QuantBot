@@ -78,7 +78,10 @@ def capital_scale(btc, regime, drawdown):
     return .25 if drawdown >= .03 else .5
 
 
-def simulate(frames, start, end, adaptive, cost=.003, *, filtered=False, preserve=False):
+def simulate(frames, start, end, adaptive, cost=.003, *, filtered=False, preserve=False,
+             long_budget=None):
+    if long_budget is not None and (not adaptive or filtered or preserve or long_budget not in (.25, .5)):
+        raise ValueError("Expected unfiltered V2 trend longs at quarter or half budget")
     if filtered and not adaptive:
         raise ValueError("V2.1 requires adaptive mode")
     dates = pd.date_range(start, end)
@@ -117,6 +120,8 @@ def simulate(frames, start, end, adaptive, cost=.003, *, filtered=False, preserv
         drawdown = (peak - curve[yesterday]) / peak
         locked = locked or (preserve and drawdown >= .06)
         scale = capital_scale(btc, regime, drawdown) if preserve else 1.
+        if long_budget is not None:
+            scale = long_budget
         if locked:
             scale = 0.
         for s, row in prev.items():
@@ -144,6 +149,8 @@ def simulate(frames, start, end, adaptive, cost=.003, *, filtered=False, preserv
                 side, reason = filtered_signal(row, regime, btc)
             else:
                 side, reason = signal(row, regime, adaptive)
+            if long_budget is not None and (side < 0 or reason == "reversion"):
+                side, reason = 0, "outside long trend strategy"
             decisions[s] = reason
             if side:
                 score = side * row.momentum if adaptive else (row.close - row.upper) / row.atr

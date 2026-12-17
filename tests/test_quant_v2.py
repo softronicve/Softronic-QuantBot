@@ -7,6 +7,23 @@ from types import SimpleNamespace
 import pytest
 
 
+@pytest.mark.parametrize("budget", [.25, .5])
+def test_long_only_replays_ablation_sizing_and_skips_other_regimes(budget):
+    dates = pd.date_range("2026-01-01", periods=2)
+    bars = pd.DataFrame(dict(open=100., high=103., low=99., close=102., atr=5.,
+                             funding=0., upper=101., lower=90., slow=95., momentum=.1,
+                             midline=100.), index=dates)
+    def replay():
+        return simulate({"BTCUSDT": bars}, dates[1], dates[1], True, long_budget=budget)
+
+    position = replay()[3]["BTCUSDT"]
+    assert position[:5] == [1, 10 * budget, 100., 90., "trend"]
+    bars.loc[dates[0], ["close", "momentum"]] = [85., -.1]
+    assert not replay()[3]
+    bars.loc[dates[0], "momentum"] = 0.
+    assert not replay()[3]
+
+
 def test_capital_scale():
     btc = SimpleNamespace(slope=1, volatility=1)
     assert capital_scale(btc, "bull", 0) == .5

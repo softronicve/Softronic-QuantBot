@@ -1,5 +1,40 @@
 # QuantBot 2.0 paper comparison
 
+## Six-account DRY_RUN deployment
+
+From the existing Compose project directory, with the original quantbot
+container running and healthy on the same Docker engine, run
+
+    docker compose --profile comparison up -d --build --no-deps comparison
+    docker compose logs --tail 30 comparison
+    docker compose exec -T comparison cat /app/data/v2/forward/results.csv
+
+For a fresh installation start both services with
+`docker compose --profile comparison up -d --build`. Keep the same project
+name and volumes. Recreate comparison after replacing the quantbot container
+because they share a network namespace. Stop it with
+`docker compose --profile comparison stop comparison`.
+
+The optional worker reads the completed DRY_RUN dashboard through loopback.
+It owns a separate comparison-data volume and downloads 1,248 public monthly
+archives from data.binance.vision on first startup. Missing archives retry
+after 15 minutes. It needs the original 12 symbols and continuous closed
+bars from December 2026 onward. For a late installation beyond the rolling
+panel window restore the comparison volume including the panel.csv caches.
+
+The forward CSV starts with six waiting accounts, each at 10,000 USDT.
+December 18, 2026 UTC is the first simulated trading day. The December 19
+cycle supplies its completed candle. The paper folder is historical replay.
+Daily decisions, fills, positions and curves live alongside the forward CSV
+once data is available. Forward funding is estimated at zero.
+
+long025 and long050 retain the V2 bull-regime trend longs and their original
+ranking, stops and exits. They skip shorts and mean reversion. The ablation
+scales the entire sizing balance by 0.25 or 0.50. This gives stop-risk
+budgets of 0.25% or 0.50%, per-symbol notional caps of 2.5% or 5%, portfolio
+heat caps of 1% or 2%, and gross entry caps of 25% or 50%. The four
+reference accounts retain their own original budgets.
+
 ## 2.2 capital preservation experiment
 
 The comparison now runs four DRY_RUN accounts. Version 2.2 allows only

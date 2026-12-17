@@ -64,5 +64,27 @@ services:
       retries: 3
       start_period: 30s
 
+  comparison:
+    profiles: ["comparison"]
+    build: .
+    network_mode: "service:quantbot"
+    depends_on:
+      quantbot:
+        condition: service_healthy
+        restart: true
+    command: ["python", "-m", "src.strategies.research.compare_v2", "--watch", "--bootstrap"]
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      BOT_DRY_RUN: "true"
+      BOT_FUTURES__EXECUTION_MODE: DRY_RUN
+      BOT_FUTURES__LIVE_TRADING_ACKNOWLEDGED: "false"
+    volumes:
+      - comparison-data:/app/data
+
 volumes:
   bot-data:
+  comparison-data:
