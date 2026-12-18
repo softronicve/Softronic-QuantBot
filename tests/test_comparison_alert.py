@@ -36,3 +36,24 @@ def test_waiting_accounts_do_not_trigger_notifications():
     data = dict(mode="DRY_RUN", through="2026-12-17",
                 accounts=[dict(version=v, mode="DRY_RUN", status="waiting") for v in VERSIONS])
     assert daily_summary(data) is None
+
+
+def test_ranking_and_daily_leaders_are_independent():
+    day = "2026-12-18"
+    accounts = [dict(version=v, mode="DRY_RUN", end=day, equity=10000, day_return=0,
+                     current_dd=0, drawdown=0, trades=[], positions=[], closed=0) for v in VERSIONS]
+    data = dict(mode="DRY_RUN", through=day, initial=10000, accounts=accounts)
+    assert "Sin variación" in daily_summary(data)
+    accounts[1]["equity"] = 10500
+    accounts[4]["day_return"] = .012
+    message = daily_summary(data)
+    assert "🏆 Ganadora del día · LONG 0,25% · +1.20%" in message
+    assert message.index("🥇 V2 ") < message.index("🥈 V1 ")
+    assert message.count("🥈") == 5
+    assert [a["version"] for a in accounts] == list(VERSIONS)
+    accounts[5]["day_return"] = .012001
+    assert "Empate del día · LONG 0,25% y LONG 0,50%" in daily_summary(data)
+    for account in accounts:
+        account["day_return"] = -.01
+    assert "🏆" not in daily_summary(data)
+    assert "Menor caída" in daily_summary(data)

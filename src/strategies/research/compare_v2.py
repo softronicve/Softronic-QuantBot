@@ -156,10 +156,31 @@ def daily_summary(data):
         return None
     if any(a["mode"] != "DRY_RUN" or a.get("end") != day for a in accounts):
         return None
-    lines = [f"QuantBot · DRY_RUN · {day} UTC", "Capital y resultados en USDT"]
+    lines = [f"📊 Softronic QuantBot · DRY_RUN · {day} UTC"]
     labels = {"long025": "LONG 0,25%", "long050": "LONG 0,50%"}
-    for account in accounts:
-        name = labels.get(account["version"], account["version"].upper())
+
+    def label(a):
+        return labels.get(a["version"], a["version"].upper())
+
+    # Match ties and indicators to the precision visible in Telegram.
+    daily = {a["version"]: round(a["day_return"] * 100, 2) or 0.0 for a in accounts}
+    best = max(daily.values())
+    leaders = [label(a) for a in accounts if daily[a["version"]] == best]
+    if best == 0 and not any(daily.values()):
+        lines.append("⚪ Sin variación en las seis cuentas")
+    else:
+        title = "🏆 Ganadora del día" if len(leaders) == 1 else "🏆 Empate del día"
+        if best <= 0:
+            title = "🔻 Menor caída" if best < 0 else "⚪ Mejor resultado del día"
+        names = ", ".join(leaders[:-1]) + " y " + leaders[-1] if len(leaders) > 1 else leaders[0]
+        lines.append(f"{title} · {names} · {best:+.2f}%")
+
+    lines.append("\nRentabilidad acumulada · Capital en USDT")
+    ranks = {}
+    for index, account in enumerate(sorted(accounts, key=lambda a: a["equity"], reverse=True), 1):
+        name = label(account)
+        today = daily[account["version"]]
+        signal = "🟢" if today > 0 else "🔴" if today < 0 else "⚪"
         positions = account["positions"]
         trades = account["trades"]
         entries = sum(t["opened"][:10] == day for t in trades + positions)
@@ -167,8 +188,10 @@ def daily_summary(data):
         holdings = ", ".join(("LONG " if p["side"] == 1 else "SHORT ") +
                              p["symbol"].removesuffix("USDT") for p in positions)
         total = account["equity"] / data["initial"] - 1
-        lines.extend(["", f"{name} · {account['equity']:,.2f}",
-                      f"Hoy {account['day_return']:+.2%} · Acum. {total:+.2%}",
+        rank = ranks.setdefault(round(total * 100, 2), index)
+        badge = {1: "🥇", 2: "🥈", 3: "🥉"}.get(rank, f"{rank}.")
+        lines.extend(["", f"{badge} {name} · {account['equity']:,.2f}",
+                      f"{signal} Hoy {today:+.2f}% · Acum. {total:+.2%}",
                       f"DD actual {account['current_dd']:.2%} · Máx. {account['drawdown']:.2%}",
                       f"Entradas {entries} · Cierres {exits} · Cierres acum. {account['closed']}",
                       f"Abiertas ({len(positions)}) · {holdings or 'Sin posiciones'}"])
