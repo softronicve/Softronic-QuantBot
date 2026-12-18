@@ -271,6 +271,20 @@ dialog .button { background: transparent; cursor: pointer; }
 .heat-none { background: var(--surface); color: var(--muted); }
 
 .scroll { overflow-x: auto; }
+#comparison-body .scroll { max-height: 420px; }
+#comparison-body th { position: sticky; top: 0; background: var(--raised); z-index: 1; }
+#comparison-body tr > :first-child { position: sticky; left: 0; background: var(--surface); }
+#comparison-body th:first-child { z-index: 2; }
+.cmp-toggle { border: 0; background: transparent; color: var(--info); font: 600 13px var(--mono); padding: 5px 0; cursor: pointer; }
+.cmp-toggle:disabled { color: var(--ink); cursor: default; }
+.cmp-toggle:enabled::before { content: "▸ "; }
+.cmp-toggle[aria-expanded="true"] { color: var(--accent); }
+.cmp-toggle[aria-expanded="true"]::before { content: "▾ "; }
+.cmp-detail h3 { background: var(--raised); padding: 9px 14px; font-size: 13px; }
+@media (max-width: 640px) {
+  #comparison-body td, #comparison-body th { padding: 7px 8px; }
+  [data-panel="comparison"] .panel-head { flex-wrap: wrap; }
+}
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 7px 14px; border-bottom: 1px solid var(--rule); text-align: left; white-space: nowrap; }
 th { color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }

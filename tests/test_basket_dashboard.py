@@ -592,7 +592,8 @@ def test_the_page_loads_nothing_from_other_sites(served: tuple[str, _CountingPan
     base, _ = served
     page = _get(base + "/")[2]
     scripts = re.findall(rb'<script src="(/static/[a-z-]+\.js)">', page)
-    assert len(scripts) == 7  # the chart library and the six dashboard files
+    assert len(scripts) == 8  # the chart library and the seven dashboard files
+    assert b"/static/comparison.js" in scripts
     for path in ("/", "/static/styles.css", *(script.decode() for script in scripts)):
         body = _get(base + path)[2]
         if path.endswith("lightweight-charts.js"):
@@ -608,6 +609,21 @@ def test_the_page_loads_nothing_from_other_sites(served: tuple[str, _CountingPan
 )
 def test_serves_nothing_outside_its_table(served: tuple[str, _CountingPanel], path: str) -> None:
     assert _get(served[0] + path)[0] == 404
+
+
+def test_comparison_only_serves_complete_paper_accounts(served, tmp_path, monkeypatch):
+    monkeypatch.setenv("QUANTBOT_COMPARISON_DIR", str(tmp_path))
+    url = served[0] + "/api/comparison"
+    assert _get(url)[0] == 503
+    accounts = [{"version": name, "mode": "DRY_RUN"} for name in
+                ("v1", "v2", "v2.1", "v2.2", "long025", "long050")]
+    path = tmp_path / "dashboard.json"
+    payload = {"mode": "DRY_RUN", "accounts": accounts}
+    path.write_text(json.dumps(payload))
+    assert json.loads(_get(url)[2]) == payload
+    accounts[0]["mode"] = "LIVE"
+    path.write_text(json.dumps(payload))
+    assert _get(url)[0] == 503
 
 
 def test_snapshot_endpoint_is_json_and_cached(served: tuple[str, _CountingPanel]) -> None:

@@ -40,6 +40,14 @@
   <main>
     <section class="metrics" id="portfolio" data-panel="portfolio" aria-label="Portfolio"></section>
 
+    <section class="panel" data-panel="comparison" aria-labelledby="comparison-title">
+      <div class="panel-head">
+        <h2 id="comparison-title">Strategy comparison · DRY_RUN</h2>
+        <p class="hint" id="comparison-date" role="status">Loading paper accounts…</p>
+      </div>
+      <div id="comparison-body"></div>
+    </section>
+
     <section class="panel" data-panel="positions" aria-labelledby="positions-title">
       <div class="panel-head">
         <h2 id="positions-title">Open positions</h2>
@@ -359,6 +367,7 @@
         <dl class="keys">
           <dt><code>NEAR</code></dt><dd>Opens that coin in the chart</dd>
           <dt><code>NEAR 5M</code></dt><dd>The same, in 5-minute candles (<code>15M</code>, <code>1H</code>, <code>4H</code>, <code>1D</code>)</dd>
+          <dt><code>CMP</code></dt><dd>Compare the six paper accounts</dd>
           <dt><code>POS</code> <code>EVO</code> <code>ANA</code></dt><dd>Positions, equity curve and analytics</dd>
           <dt><code>MKT</code> <code>GP</code> <code>NEWS</code> <code>AUD</code></dt><dd>Market, chart, news and audit</dd>
           <dt><code>FLOOR</code></dt><dd>Quant floor: the five desks of the cycle and their status</dd>
@@ -373,6 +382,7 @@
 
   <script src="/static/lightweight-charts.js"></script>
   <script src="/static/app.js"></script>
+  <script src="/static/comparison.js"></script>
   <script src="/static/analytics.js"></script>
   <script src="/static/context.js"></script>
   <script src="/static/book.js"></script>

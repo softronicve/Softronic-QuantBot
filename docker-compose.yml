@@ -34,6 +34,7 @@ services:
         required: false
     environment:
       BOT_STATE_DIR: /app/data
+      QUANTBOT_COMPARISON_DIR: /app/comparison/v2/forward
       BOT_LOG_JSON: "true"
       # Paper trading whatever the .env says. To move to TESTNET, change the mode
       # here and delete the two lines that blank the keys.
@@ -57,6 +58,7 @@ services:
     # Cycle state, paper account and reports: they outlive the container.
     volumes:
       - bot-data:/app/data
+      - comparison-data:/app/comparison:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8770/healthz', timeout=3)"]
       interval: 30s
@@ -64,5 +66,30 @@ services:
       retries: 3
       start_period: 30s
 
+  comparison:
+    profiles: ["comparison"]
+    env_file:
+      - path: .env.telegram
+        required: false
+    build: .
+    network_mode: "service:quantbot"
+    depends_on:
+      quantbot:
+        condition: service_healthy
+        restart: true
+    command: ["python", "-m", "src.strategies.research.compare_v2", "--watch", "--bootstrap", "--telegram"]
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      BOT_DRY_RUN: "true"
+      BOT_FUTURES__EXECUTION_MODE: DRY_RUN
+      BOT_FUTURES__LIVE_TRADING_ACKNOWLEDGED: "false"
+    volumes:
+      - comparison-data:/app/data
+
 volumes:
   bot-data:
+  comparison-data:

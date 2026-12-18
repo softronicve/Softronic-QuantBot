@@ -1,5 +1,6 @@
 # Credentials and local configuration: never committed
 .env
+.env.telegram
 
 # Environments and caches
 .venv/

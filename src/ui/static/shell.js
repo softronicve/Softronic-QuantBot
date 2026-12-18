@@ -3,12 +3,12 @@
 
 const SECTIONS = {
   POS: "positions", EVO: "curve", ANA: "analytics", MKT: "market", GP: "inspector", NEWS: "news", AUD: "audit",
-  TOP: "portfolio", CTX: "context",
+  TOP: "portfolio", CTX: "context", CMP: "comparison",
 };
 const SECTION_KEYS = { p: "positions", e: "curve", a: "analytics", m: "market", g: "inspector", n: "news" };
 const SECTION_NAMES = {
   positions: "Positions", curve: "Equity curve", analytics: "Analytics", market: "Market", inspector: "Chart",
-  news: "News", audit: "Audit", portfolio: "Portfolio", context: "Context",
+  news: "News", audit: "Audit", portfolio: "Portfolio", context: "Context", comparison: "Strategy comparison",
 };
 const TIMEFRAME_WORDS = { "5M": "5m", "15M": "15m", "1H": "1h", "4H": "4h", "1D": "1d" };
 const section = (name) => document.querySelector(`[data-panel="${name}"]`);
