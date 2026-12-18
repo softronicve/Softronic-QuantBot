@@ -6,7 +6,9 @@ from datetime import datetime, timezone
 from urllib.request import urlopen
 
 import pandas as pd
+from config.settings import get_settings
 from src.atomic_file import write_atomically
+from src.engine.notifier import build_notifier
 
 from src.strategies.quant_v2 import features, simulate
 from src.strategies.research.basket_backtest import read_daily, summary
@@ -125,7 +127,7 @@ def evaluate(frames, start, end, name, cost):
                 positions.append(dict(symbol=symbol, side=side, quantity=qty, entry=entry,
                                       stop=stop, opened=str(opened.date()), mark=mark,
                                       pnl=side * qty * (mark - entry) + carried))
-            details[label] = dict(positions=positions,
+            details[label] = dict(positions=positions, day_return=float(curve.iloc[-1] / curve.iloc[-2] - 1),
                                   trades=json.loads(trades.to_json(orient="records", date_format="iso")),
                                   current_dd=float(curve.iloc[-1] / curve.max() - 1))
         shorts = trades[(trades.side == -1) & (trades["style"] == "trend")]
@@ -146,9 +148,40 @@ def evaluate(frames, start, end, name, cost):
         write_atomically(destination / "dashboard.json", json.dumps(payload, allow_nan=False))
 
 
-def watch(bootstrap=False):
+def daily_summary(data):
+    """Format only a complete, synchronized forward paper snapshot."""
+    day = data["through"]
+    accounts = data["accounts"]
+    if data["mode"] != "DRY_RUN" or [a["version"] for a in accounts] != list(VERSIONS):
+        return None
+    if any(a["mode"] != "DRY_RUN" or a.get("end") != day for a in accounts):
+        return None
+    lines = [f"QuantBot · DRY_RUN · {day} UTC", "Capital y resultados en USDT"]
+    labels = {"long025": "LONG 0,25%", "long050": "LONG 0,50%"}
+    for account in accounts:
+        name = labels.get(account["version"], account["version"].upper())
+        positions = account["positions"]
+        trades = account["trades"]
+        entries = sum(t["opened"][:10] == day for t in trades + positions)
+        exits = sum(t["closed"][:10] == day for t in trades)
+        holdings = ", ".join(("LONG " if p["side"] == 1 else "SHORT ") +
+                             p["symbol"].removesuffix("USDT") for p in positions)
+        total = account["equity"] / data["initial"] - 1
+        lines.extend(["", f"{name} · {account['equity']:,.2f}",
+                      f"Hoy {account['day_return']:+.2%} · Acum. {total:+.2%}",
+                      f"DD actual {account['current_dd']:.2%} · Máx. {account['drawdown']:.2%}",
+                      f"Entradas {entries} · Cierres {exits} · Cierres acum. {account['closed']}",
+                      f"Abiertas ({len(positions)}) · {holdings or 'Sin posiciones'}"])
+    lines.append("\nFinanciación estimada en cero.")
+    return "\n".join(lines)
+
+
+def watch(bootstrap=False, telegram=False):
     """Refresh the independent paper ledger once each completed UTC day."""
     last = None
+    notifier = build_notifier(get_settings()) if telegram else None
+    print("Comparison Telegram", "enabled" if notifier else "disabled", flush=True)
+    pending = None
     while True:
         expected = datetime.now(timezone.utc).date() - pd.Timedelta(days=1)
         if last != expected:
@@ -156,10 +189,20 @@ def watch(bootstrap=False):
                 if bootstrap:
                     download_baseline()
                 last = compare(panel=True).date()
+                if notifier and last == expected:
+                    data = json.loads((ROOT / "forward" / "dashboard.json").read_bytes())
+                    pending = daily_summary(data)
                 bootstrap = False
                 print("DRY_RUN forward through", last, flush=True)
             except (OSError, ValueError, KeyError) as error:
                 print("Panel unavailable or incomplete, retrying in 15 minutes", error, flush=True)
+        if pending and last == expected:
+            key = f"comparison-{last}"
+            if notifier.was_sent(key):
+                pending = None
+            elif notifier.send(pending, once_key=key):
+                print("Comparison Telegram sent", last, flush=True)
+                pending = None
         time.sleep(900)
 
 
@@ -168,8 +211,9 @@ if __name__ == "__main__":
     parser.add_argument("--panel", action="store_true", help="Append closed panel bars with zero estimated funding")
     parser.add_argument("--watch", action="store_true", help="Refresh from local DRY_RUN panel daily")
     parser.add_argument("--bootstrap", action="store_true", help="Cache missing baseline archives for the watcher")
+    parser.add_argument("--telegram", action="store_true", help="Send the completed daily paper comparison")
     args = parser.parse_args()
     if args.watch:
-        watch(args.bootstrap)
+        watch(args.bootstrap, args.telegram)
     else:
         compare(args.panel)

@@ -1,5 +1,24 @@
 # QuantBot 2.0 paper comparison
 
+## Daily Telegram comparison
+
+Create a private .env.telegram file next to docker-compose.yml with mode 600.
+Set BOT_TELEGRAM__BOT_TOKEN from BotFather. Send /start to the bot, then run
+
+    docker compose --profile comparison up -d --build --no-deps comparison
+    docker compose exec -T comparison python -m src.engine.notifier --chats
+
+Add BOT_TELEGRAM__CHAT_ID for your intended chat to .env.telegram and run
+
+    docker compose --profile comparison up -d --no-deps --force-recreate comparison
+    docker compose exec -T comparison python -m src.engine.notifier --test
+
+Only the comparison service reads this file. A completed forward day triggers
+one Spanish summary for the six DRY_RUN accounts, including quiet days.
+Waiting accounts skip delivery. The watcher checks every 15 minutes and
+retries failures until the next UTC day. Successful sends are remembered in
+the comparison volume. An ambiguous network timeout can still cause a duplicate.
+
 ## Six-account DRY_RUN deployment
 
 From the existing Compose project directory, rebuild both services to

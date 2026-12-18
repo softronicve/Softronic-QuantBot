@@ -68,13 +68,16 @@ services:
 
   comparison:
     profiles: ["comparison"]
+    env_file:
+      - path: .env.telegram
+        required: false
     build: .
     network_mode: "service:quantbot"
     depends_on:
       quantbot:
         condition: service_healthy
         restart: true
-    command: ["python", "-m", "src.strategies.research.compare_v2", "--watch", "--bootstrap"]
+    command: ["python", "-m", "src.strategies.research.compare_v2", "--watch", "--bootstrap", "--telegram"]
     restart: unless-stopped
     init: true
     read_only: true

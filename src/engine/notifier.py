@@ -148,6 +148,9 @@ class TelegramNotifier:
     def _request(self, method: str, fields: Mapping[str, str]) -> Any:
         return (self._transport or _call)(f"{API}/bot{self._token}/{method}", fields, self._timeout)
 
+    def was_sent(self, key: str) -> bool:
+        return key in self._sent_keys()
+
     def _sent_keys(self) -> list[str]:
         if self._memory is None:
             return []
